@@ -73,6 +73,7 @@ def index(state:State)->Page:
         Button("Add Event+", "event_form"),
         Button("Remove Event-", "remove_form"),
         Button("Customize", "customize_form"),
+        Button("Settings", "schedule_settings"),
         Table(rows, ["Time"] + DAYS[state.start_day:state.start_day+7]),
         ])
 
@@ -168,9 +169,26 @@ def remove_event(state:State,remove:str)->Page:
     '''
     state.schedule = [event for event in state.schedule if event.name != remove]
     return index(state)
-
 @route
-def customize_form(state:State):
+def schedule_settings(state:State)->Page:
+    '''
+    Allows user to change the times increment
+    of the schedule
+    '''
+    return Page(state, [
+        Text(state.error),
+        "Pick Start of Day",
+        SelectBox("start", HOURS),
+        "Pick End of Day",
+        SelectBox("end", HOURS),
+        "\nEnter a float for day increment",
+        TextBox("inc", "1.0"),
+        Button("Confirm Changes","enact_settings"),
+        Button("Back","index")
+                        ])
+    
+@route
+def customize_form(state:State)->Page:
     '''
     Allows the user to choose a custom time range
     and color for schedule
@@ -192,36 +210,15 @@ def customize_form(state:State):
         "\nBlue",
         TextBox("b", "255"),
         "\n",
-        Text("WARNING THIS WILL WIPE YOUR CURRENT SCHEDULE"),
-        "\n",
-        "Pick Start of Day",
-        SelectBox("start", HOURS),
-        "Pick End of Day",
-        SelectBox("end", HOURS),
-        "\nEnter a float for day increment",
-        TextBox("inc", "1.0"),
         Button("Confirm Changes","enact_customs"),
         Button("Back","index")
         ])
     
 @route
-def enact_customs(state:State,start:str,end:str,inc:str,r:str,g:str,b:str,style:str)->Page:
+def enact_customs(state:State,r:str,g:str,b:str,style:str)->Page:
     '''
-    Updates the states to the users customizations,
-    WIPES THE USER'S PREVIOUS SCHEDULE
+    Updates the states to the users customizations
     '''
-    if(start == end or label_to_num(start) > label_to_num(end)):
-        state.r = r
-        state.g = g
-        state.b = b
-        state.style = style
-        return index(state)
-    state.start_time = label_to_num(start)
-    state.end_time = label_to_num(end)
-    try:
-        state.increment = float(inc)
-    except ValueError:
-        state.increment = 1.0
     state.r = r
     state.g = g
     state.b = b
@@ -229,6 +226,21 @@ def enact_customs(state:State,start:str,end:str,inc:str,r:str,g:str,b:str,style:
     state.error = ""
     return index(state)
 
+@route
+def enact_settings(state:State, start:str, end:str,inc:str)->Page:
+    if(start == end or label_to_num(start) > label_to_num(end)):
+        state.error = "error_INCORRECT_TIMEFRAME"
+        return schedule_settings(state)
+    state.start_time = label_to_num(start)
+    state.end_time = label_to_num(end)
+    try:
+        state.increment = float(inc)
+        state.error = ""
+        return index(state)
+    except ValueError:
+        state.error = "error_NO_FLOAT_INPUTTED"
+        return schedule_settings(state)
+    
 #helper functions
 def convert_date_to_num(date:str):
     date = date.split("-")
