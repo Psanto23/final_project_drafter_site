@@ -14,31 +14,26 @@ class Event:
 @dataclass
 class State:
     schedule: list[Event]
-    start_time:str
-    end_time:str
+    start_time:int
+    end_time:int
     start_date:str
     start_day: int
     r:int
     g:int
     b:int
+    style: str
+    increment:float
     error:str
     
 
 
 DAYS = ["Sun","Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun",
         "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-HOURS = [
-    '12:00AM', '12:30AM', '1:00AM', '1:30AM', '2:00AM', '2:30AM',
-    '3:00AM', '3:30AM', '4:00AM', '4:30AM', '5:00AM', '5:30AM',
-    '6:00AM', '6:30AM', '7:00AM', '7:30AM', '8:00AM', '8:30AM',
-    '9:00AM', '9:30AM', '10:00AM', '10:30AM', '11:00AM', '11:30AM',
-    '12:00PM', '12:30PM', '1:00PM', '1:30PM', '2:00PM', '2:30PM',
-    '3:00PM', '3:30PM', '4:00PM', '4:30PM', '5:00PM', '5:30PM',
-    '6:00PM', '6:30PM', '7:00PM', '7:30PM', '8:00PM', '8:30PM',
-    '9:00PM', '9:30PM', '10:00PM', '10:30PM', '11:00PM', '11:30PM'
-]
 
-
+HOURS = ["12:00 am", "1:00 am", "2:00 am", "3:00 am", "4:00 am", "5:00 am",
+ "6:00 am", "7:00 am", "8:00 am", "9:00 am", "10:00 am", "11:00 am",
+ "12:00 pm", "1:00 pm", "2:00 pm", "3:00 pm", "4:00 pm", "5:00 pm",
+ "6:00 pm", "7:00 pm", "8:00 pm", "9:00 pm", "10:00 pm", "11:00 pm"]
 @route
 def index(state:State)->Page:
     '''
@@ -47,32 +42,30 @@ def index(state:State)->Page:
     access all the other pages
     '''
     #css
+    set_website_style(state.style)
     add_website_css(
     "table",
     f"background-color: rgb({state.r}, {state.g}, {state.b});")
     #creation of table
     rows = []
-    day_times = []
-    day_range = ((convert_time_to_num(state.end_time) - convert_time_to_num(state.start_time))//50)+1
-    start = find_start(state.start_time, HOURS)
-    for i in range(start,start+day_range):
-        day_times.append(HOURS[i])
-    for hour in day_times:
-        rows.append([hour] + [""] * 7)
+    hours = make_hours(state)
+    for time in hours:
+        rows.append([time] + [" "] * 7)
     #where events are added
-    if(state.schedule != []):  
-        for event in state.schedule:
-            x = (int(event.start_time[0:1])*60 + (int(event.start_time[2:4]) - (6*60)))//30
-            y = convert_day(event.day) - convert_day(DAYS[state.start_day])
-            if(y<0):
-                y*-1
-            for i in range(int(event.duration//.5)):
-                rows[x][y+1] = event.name
-                x= x+1
+    week = DAYS[state.start_day:state.start_day + 7]
+    for event in state.schedule:
+        if event.start_time not in hours or event.day not in week:
+            continue                                  # skip events outside the current view
+        x = hours.index(event.start_time)             # row of the start time
+        y = week.index(event.day) + 1                 # +1 skips the time column
+        slots = round(event.duration / state.increment)
+        for i in range(slots):
+            if x + i < len(rows):
+                rows[x + i][y] = event.name
         
     return Page(state, [
         Text(state.error),
-        Header("Schedulizer"),
+        Header("Schedulizer", ),
         "Starting Week: ",
         DateInput("day", state.start_date),
         Button("Go", "change_date"),
@@ -101,17 +94,9 @@ def event_form(state: State)-> Page:
     A page that allows the user
     to customize their event
     '''
-    state.error = ""
-    day_times = []
-    durations = []
-    inc = .5
-    day_range = ((convert_time_to_num(state.end_time) - convert_time_to_num(state.start_time))//50)+1
-    start = find_start(state.start_time, HOURS)
-    for i in range(start,start+day_range):
-        day_times.append(HOURS[i])
-    for i in range(start,day_range-1):
-        durations.append(inc)
-        inc = inc +.5
+    days = make_week(state.start_day)
+    day_times = make_hours(state)
+    
     return Page(state, [
 
         Header("New Event"),
@@ -122,12 +107,12 @@ def event_form(state: State)-> Page:
         TextBox("name"),
         "\n",
         "Day: ",
-        SelectBox("day", DAYS),
+        SelectBox("day", days),
         "\n Start Time: ",
         SelectBox("start",day_times),
         "\n"
         "Duration:",
-        SelectBox("duration", durations),
+        TextBox("duration", "1.0"),
         Button("Add Event", "add_event"),
         Button("Back","index")
         
@@ -135,7 +120,7 @@ def event_form(state: State)-> Page:
 
 #actually adds an event and catches errors
 @route
-def add_event(state: State,name:str,day:str,start:str,duration:float)->Page:
+def add_event(state: State,name:str,day:str,start:str,duration:str)->Page:
     '''
     The updating of the schedule
     to add the event
@@ -143,7 +128,12 @@ def add_event(state: State,name:str,day:str,start:str,duration:float)->Page:
     if(name == ""):
         state.error = "error_NO_NAME_GIVEN"
         return event_form(state)
-    event = Event(name, day, start, duration)
+    try:
+        float(duration)
+    except ValueError:
+        state.error ="error_INCORRECT_DURATION_FORMAT"
+        return event_form(state)
+    event = Event(name, day, start, float(duration))
     state.schedule.append(event)
     state.error = ""
     return index(state)
@@ -187,55 +177,57 @@ def customize_form(state:State):
     '''
     return Page(state, [
         Text(state.error),
-        Text("WARNING THIS WILL WIPE YOUR CURRENT SCHEDULE"),
         "\n",
-        "Pick Start Time",
-        SelectBox("start", HOURS),
-        "Pick End Time",
-        SelectBox("end", HOURS),
+        "Site Style",
+        SelectBox("style", ["sakura","terminal","brutal","retro",
+                            "skeleton","98","xp","7","tacit",
+                            "almond","daub","latex","pico",
+                            "none"],state.style),
         "\nTable Color (enter a value 0-255 for each)",
         "\nRed",
-        TextBox("r"),
+        #TextBox (varName, initialValue)
+        TextBox("r", "255"),
         "\nGreen",
-        TextBox("g"),
+        TextBox("g", "255"),
         "\nBlue",
-        TextBox("b"),
+        TextBox("b", "255"),
         "\n",
+        Text("WARNING THIS WILL WIPE YOUR CURRENT SCHEDULE"),
+        "\n",
+        "Pick Start of Day",
+        SelectBox("start", HOURS),
+        "Pick End of Day",
+        SelectBox("end", HOURS),
+        "\nEnter a float for day increment",
+        TextBox("inc", "1.0"),
         Button("Confirm Changes","enact_customs"),
         Button("Back","index")
         ])
     
 @route
-def enact_customs(state:State,start:str,end:str,r:str,g:str,b:str)->Page:
+def enact_customs(state:State,start:str,end:str,inc:str,r:str,g:str,b:str,style:str)->Page:
     '''
     Updates the states to the users customizations,
     WIPES THE USER'S PREVIOUS SCHEDULE
     '''
-    if(start == end):
+    if(start == end or label_to_num(start) > label_to_num(end)):
         state.r = r
         state.g = g
         state.b = b
+        state.style = style
         return index(state)
-    state.start_time = start
-    state.end_time = end
+    state.start_time = label_to_num(start)
+    state.end_time = label_to_num(end)
+    try:
+        state.increment = float(inc)
+    except ValueError:
+        state.increment = 1.0
     state.r = r
     state.g = g
     state.b = b
+    state.style = style
     state.error = ""
     return index(state)
-
-def find_start(time:str, times:list)->int:
-    '''
-    Finds the start of the hours array
-    '''
-    count = 0
-    for t in times:
-        if(time != t):
-            count = count+1
-        else:
-            return count
-    return 0
-
 
 #helper functions
 def convert_date_to_num(date:str):
@@ -296,12 +288,39 @@ def convert_day(day:str)->int:
     if(day == "Sat"):
         return 7
     
-    
+def time_label(num: float)->str:
+    total = round(num * 60)
+    hours, mins = divmod(total,60)
+    hours = hours%24
+    suffix = "am" if hours < 12 else "pm"
+    hour12 = hours % 12 or 12
+    return f"{hour12}:{mins:02d} {suffix}"
 
+def label_to_num(label: str) -> int:
+    clock, suffix = label.split(" ")     
+    h, m = clock.split(":")              
+    hours = int(h) % 12                 
+    if suffix == "pm":
+        hours += 12
+    return hours
 
-
-
-
+def make_hours(state: State) -> list[str]:
+    count = round((state.end_time - state.start_time) / state.increment) + 1
+    return [time_label(state.start_time + i * state.increment) for i in range(count)]
+def make_week(day:int)->list[str]:
+    if(day == 0):
+        return (["Sun","Mon","Tue","Wed","Thu","Fri","Sat"])
+    if(day == 1):
+        return (["Mon","Tue","Wed","Thu","Fri","Sat","Sun"])
+    if(day == 2):
+        return (["Tue","Wed","Thu","Fri","Sat","Sun","Mon"])
+    if(day == 3):
+        return (["Wed","Thu","Fri","Sat","Sun","Mon","Tue"])
+    if(day == 4):
+        return (["Thu","Fri","Sat","Sun","Mon","Tue","Wed"])
+    if(day == 5):
+        return (["Fri","Sat","Sun","Mon","Tue","Wed","Thu"])
+    return (["Sat","Sun","Mon","Tue","Wed","Thu","Fri"])
 
         
-start_server(State([],"6:00AM","8:00PM",date.today().isoformat(),0,255,255,255,""))
+start_server(State([],6,22,date.today().isoformat(),0,255,255,255,"sakura",1.0,""))
