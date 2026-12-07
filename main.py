@@ -18,9 +18,9 @@ class State:
     end_time:int
     start_date:str
     start_day: int
-    r:int
-    g:int
-    b:int
+    r:str
+    g:str
+    b:str
     style: str
     increment:float
     error:str
@@ -115,7 +115,7 @@ def event_form(state: State)-> Page:
         "Duration:",
         TextBox("duration", "1.0"),
         Button("Add Event", "add_event"),
-        Button("Back","index")
+        Button("Back","remove_error")
         
         ])
 
@@ -141,6 +141,13 @@ def add_event(state: State,name:str,day:str,start:str,duration:str)->Page:
 
 
 @route
+def remove_error(state:State)->Page:
+    '''
+    Removes hanging error messages
+    '''
+    state.error = ""
+    return index(state)
+@route
 def remove_form(state:State)->Page:
     '''
     Page that allows the user to
@@ -157,7 +164,7 @@ def remove_form(state:State)->Page:
         "Select the event you want to remove:",
         SelectBox("remove",drop_down),
         Button("Done", "remove_event"),
-        Button("Back","index")
+        Button("Back","remove_error")
 
         
         ])
@@ -184,7 +191,7 @@ def schedule_settings(state:State)->Page:
         "\nEnter a float for day increment",
         TextBox("inc", "1.0"),
         Button("Confirm Changes","enact_settings"),
-        Button("Back","index")
+        Button("Back","remove_error")
                         ])
     
 @route
@@ -204,14 +211,14 @@ def customize_form(state:State)->Page:
         "\nTable Color (enter a value 0-255 for each)",
         "\nRed",
         #TextBox (varName, initialValue)
-        TextBox("r", "255"),
+        TextBox("r"),
         "\nGreen",
-        TextBox("g", "255"),
+        TextBox("g"),
         "\nBlue",
-        TextBox("b", "255"),
+        TextBox("b"),
         "\n",
         Button("Confirm Changes","enact_customs"),
-        Button("Back","index")
+        Button("Back","remove_error")
         ])
     
 @route
@@ -269,36 +276,6 @@ def convert_date_to_num(date:str):
 
     return y%7
 
-def convert_time_to_num(time:str)->int:
-    if(time == ""):
-        return 0
-    times = time.split(":")
-    hours = int(times[0])
-    split = times[1]
-    minutes = int(split[0:2])
-    am_pm = split[2:]
-    if(hours == 12):
-        hours = 0
-    if(am_pm == "PM"):
-        hours = hours + 12 
-    
-    return hours*100 + minutes
-    
-def convert_day(day:str)->int:
-    if(day == "Sun"):
-        return 1
-    if(day == "Mon"):
-        return 2
-    if(day == "Tue"):
-        return 3
-    if(day == "Wed"):
-        return 4
-    if(day == "Thu"):
-        return 5
-    if(day == "Fri"):
-        return 6
-    if(day == "Sat"):
-        return 7
     
 def time_label(num: float)->str:
     total = round(num * 60)
@@ -318,7 +295,11 @@ def label_to_num(label: str) -> int:
 
 def make_hours(state: State) -> list[str]:
     count = round((state.end_time - state.start_time) / state.increment) + 1
+    #AI aided in this design, it's still a for loop but it helped adjust how the range
+    #was used to make increments
     return [time_label(state.start_time + i * state.increment) for i in range(count)]
+
+
 def make_week(day:int)->list[str]:
     if(day == 0):
         return (["Sun","Mon","Tue","Wed","Thu","Fri","Sat"])
@@ -335,4 +316,4 @@ def make_week(day:int)->list[str]:
     return (["Sat","Sun","Mon","Tue","Wed","Thu","Fri"])
 
         
-start_server(State([],6,22,date.today().isoformat(),0,255,255,255,"sakura",1.0,""))
+start_server(State([],6,22,date.today().isoformat(),0,"255","255","255","sakura",1.0,""))
